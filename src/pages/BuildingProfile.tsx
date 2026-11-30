@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Database } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import Header from '../components/layout/Header'
 import type { Building } from '../types/building'
-import { costPerTon, formatCurrency, formatNumber, getBuildingAddress } from '../utils/calculations'
+import { formatCurrency, formatNumber, formatScore, getBuildingAddress, upfrontCostPerAnnualTonne } from '../utils/calculations'
 
 export default function BuildingProfile({ buildings }: { buildings: Building[] }) {
   const { id } = useParams()
@@ -12,7 +12,7 @@ export default function BuildingProfile({ buildings }: { buildings: Building[] }
   const score = building.score
   const previous = buildings[index - 1]
   const next = buildings[index + 1]
-  const costTon = costPerTon(building.netCost, building.emissionsSaved)
+  const costPerAnnualTonne = upfrontCostPerAnnualTonne(building.netCost, building.emissionsSaved)
 
   return (
     <>
@@ -26,13 +26,13 @@ export default function BuildingProfile({ buildings }: { buildings: Building[] }
           </div>
           <div className="card p-5">
             <div className="text-sm font-medium text-[#748078]">Decarbonization score</div>
-            <div className="mt-3 flex items-end justify-between"><div className="text-4xl font-bold text-[#176b4d]">{score?.toFixed(2) ?? 'N/A'}</div><span className={`rounded-full px-2.5 py-1 text-xs font-bold priority-${building.priority?.toLowerCase()}`}>{building.priority || 'Unavailable'} priority</span></div>
+            <div className="mt-3 flex items-end justify-between"><div className="text-4xl font-bold text-[#176b4d]">{formatScore(score)}</div><span className={`rounded-full px-2.5 py-1 text-xs font-bold priority-${building.priority?.toLowerCase()}`}>{building.priority || 'Unavailable'} priority</span></div>
             <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#edf1ee]"><div className="h-full rounded-full bg-[#176b4d]" style={{width:`${Math.max(0,Math.min(100,score || 0))}%`}}/></div>
           </div>
         </div>
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           <div className="card p-5"><h2 className="font-bold">Energy & emissions</h2><dl className="mt-4 space-y-3 text-sm"><div className="flex justify-between"><dt className="text-[#748078]">Annual energy use</dt><dd className="font-semibold">{building.energyUse === null ? 'Unavailable' : `${formatNumber(building.energyUse)} kBtu`}</dd></div><div className="flex justify-between"><dt className="text-[#748078]">Current heating emissions</dt><dd className="font-semibold">{building.currentEmissions === null ? 'Unavailable' : `${formatNumber(building.currentEmissions)} tCO₂e`}</dd></div><div className="flex justify-between"><dt className="text-[#748078]">Estimated savings</dt><dd className="font-semibold">{building.emissionsSaved === null ? 'Unavailable' : `${formatNumber(building.emissionsSaved,1)} tCO₂e/yr`}</dd></div></dl></div>
-          <div className="card p-5"><h2 className="font-bold">Cost assessment</h2><dl className="mt-4 space-y-3 text-sm"><div className="flex justify-between"><dt className="text-[#748078]">Estimated net cost</dt><dd className="font-semibold">{formatCurrency(building.netCost)}</dd></div><div className="flex justify-between"><dt className="text-[#748078]">Net cost per sq ft</dt><dd className="font-semibold">{building.netCostPerSqft === null ? 'Unavailable' : `$${building.netCostPerSqft.toFixed(2)}`}</dd></div><div className="flex justify-between"><dt className="text-[#748078]">Cost per ton avoided</dt><dd className="font-semibold">{costTon === null ? 'Unavailable' : `$${formatNumber(costTon,0)} / tCO₂e`}</dd></div></dl></div>
+          <div className="card p-5"><h2 className="font-bold">Cost assessment</h2><dl className="mt-4 space-y-3 text-sm"><div className="flex justify-between"><dt className="text-[#748078]">Estimated net upfront cost</dt><dd className="font-semibold">{formatCurrency(building.netCost)}</dd></div><div className="flex justify-between"><dt className="text-[#748078]">Net cost per sq ft</dt><dd className="font-semibold">{building.netCostPerSqft === null ? 'Unavailable' : `$${building.netCostPerSqft.toFixed(2)}`}</dd></div><div className="flex justify-between"><dt className="text-[#748078]">Upfront cost per annual tonne reduced</dt><dd className="font-semibold">{costPerAnnualTonne === null ? 'Unavailable' : `$${formatNumber(costPerAnnualTonne,0)} per (tCO₂e/yr)`}</dd></div></dl><p className="mt-3 text-xs text-[#748078]">Estimated net upfront cost divided by estimated annual emissions savings. This is not a lifetime abatement cost.</p></div>
           <div className="card p-5"><h2 className="font-bold">Assessment dimensions</h2><p className="mt-2 text-sm text-[#748078]">Only the final score is available in the connected CSV. Component emissions, readiness, fossil-fuel dependence, infrastructure, and investment-efficiency scores are not present.</p></div>
         </div>
         <div className="card p-5">

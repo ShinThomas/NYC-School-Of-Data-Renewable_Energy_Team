@@ -3,7 +3,7 @@ import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { AlertCircle, Calculator } from 'lucide-react'
 import Header from '../components/layout/Header'
 import type { Building } from '../types/building'
-import { average, formatCurrency, formatNumber, getBuildingAddress, sum } from '../utils/calculations'
+import { average, countObserved, formatCurrency, formatNumber, formatScore, getBuildingAddress, sum } from '../utils/calculations'
 
 type Strategy = 'Maximum emissions reduction' | 'Cost efficiency' | 'Balanced'
 
@@ -46,9 +46,21 @@ export default function InvestmentScenarios({ buildings }: { buildings: Building
   const selected=results['Maximum emissions reduction']
   const investment=sum(selected.map(b=>b.netCost))
   const savings=sum(selected.map(b=>b.emissionsSaved))
-  const comparison=strategies.map(strategy=>{const rows=results[strategy];const cost=sum(rows.map(b=>b.netCost));const reduction=sum(rows.map(b=>b.emissionsSaved));return {name:strategy,investment:cost/1000000,reduction}})
-  const allocation=[{name:'Selected investment',value:investment/1000000},{name:'Remaining budget',value:Math.max(0,(budget-investment)/1000000)}]
+  const invested=investment??0
+  const selectedScoreCount=countObserved(selected.map(b=>b.score))
+  const selectedCostCount=countObserved(selected.map(b=>b.netCost))
+  const selectedSavingsCount=countObserved(selected.map(b=>b.emissionsSaved))
+  const score=average(selected.map(b=>b.score))
+  const comparison=strategies.map(strategy=>{const rows=results[strategy];const cost=sum(rows.map(b=>b.netCost));const reduction=sum(rows.map(b=>b.emissionsSaved));return {name:strategy,investment:(cost??0)/1000000,reduction}})
+  const allocation=[{name:'Selected investment',value:invested/1000000},{name:'Remaining budget',value:Math.max(0,(budget-invested)/1000000)}]
   const boroughChart=['Manhattan','Bronx','Brooklyn','Queens','Staten Island'].map(name=>({name,count:selected.filter(b=>b.borough===name).length,reduction:sum(selected.filter(b=>b.borough===name).map(b=>b.emissionsSaved))}))
+  const kpis=[
+    {label:'Buildings selected',value:formatNumber(selected.length),detail:'Matching the scenario controls'},
+    {label:'Estimated investment',value:formatCurrency(investment),detail:`Based on ${selectedCostCount.toLocaleString()} selected records with cost data`},
+    {label:'Remaining budget',value:formatCurrency(Math.max(0,budget-invested)),detail:'After estimated selected investment'},
+    {label:'Emissions reduction',value:`${formatNumber(savings,1)} tCO₂e/yr`,detail:`Based on ${selectedSavingsCount.toLocaleString()} selected records with annual savings data`},
+    {label:'Average score',value:score===null?'Unavailable':`${formatScore(score)} / 100`,detail:`Based on ${selectedScoreCount.toLocaleString()} selected records with scores`},
+  ]
 
   return (
     <>
@@ -62,14 +74,14 @@ export default function InvestmentScenarios({ buildings }: { buildings: Building
         </aside>
         <section className="space-y-5">
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-            {[['Buildings selected',formatNumber(selected.length)],['Estimated investment',formatCurrency(investment)],['Remaining budget',formatCurrency(Math.max(0,budget-investment))],['Emissions reduction',`${formatNumber(savings,1)} tCO₂e/yr`],['Average score',average(selected.map(b=>b.score))===null?'Unavailable':`${average(selected.map(b=>b.score))!.toFixed(1)} / 100`]].map(([label,value])=><div className="card p-4" key={label}><div className="text-xs text-[#748078]">{label}</div><div className="mt-2 text-lg font-bold">{value}</div></div>)}
+            {kpis.map(({label,value,detail})=><div className="card p-4" key={label}><div className="text-xs text-[#748078]">{label}</div><div className="mt-2 text-lg font-bold">{value}</div><div className="mt-1 text-xs text-[#748078]">{detail}</div></div>)}
           </div>
           <div className="grid gap-5 xl:grid-cols-2">
             <div className="card p-5"><h2 className="font-bold">Budget allocation</h2><div className="h-[230px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={allocation} layout="vertical"><CartesianGrid stroke="#edf1ee" horizontal={false}/><XAxis type="number" tick={{fontSize:11}}/><YAxis type="category" dataKey="name" width={125} tick={{fontSize:11}}/><Tooltip/><Bar dataKey="value" name="Million USD" fill="#176b4d" radius={[0,5,5,0]}/></BarChart></ResponsiveContainer></div></div>
             <div className="card p-5"><h2 className="font-bold">Selected buildings by borough</h2><div className="h-[230px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={boroughChart}><CartesianGrid stroke="#edf1ee" vertical={false}/><XAxis dataKey="name" tick={{fontSize:10}}/><YAxis tick={{fontSize:11}}/><Tooltip/><Bar dataKey="count" name="Buildings" fill="#39a978" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div></div>
           </div>
           <div className="card p-5"><h2 className="font-bold">Strategy comparison</h2><p className="mt-1 text-xs text-[#748078]">Greedy budget-constrained ordering. It does not guarantee the global optimum.</p><div className="mt-4 grid gap-3 md:grid-cols-3">{comparison.map(r=><div key={r.name} className="rounded-lg border border-[#e3e9e5] p-4"><div className="text-sm font-semibold">{r.name}</div><div className="mt-3 text-xs text-[#748078]">Buildings</div><div className="text-xl font-bold">{formatNumber(results[r.name as Strategy].length)}</div><div className="mt-2 text-xs text-[#748078]">Estimated reduction</div><div className="text-sm font-bold">{formatNumber(r.reduction,1)} tCO₂e/yr</div></div>)}</div></div>
-          <div className="card overflow-hidden"><div className="border-b border-[#e3e9e5] px-5 py-4"><h2 className="font-bold">Selected buildings · Maximum emissions reduction</h2></div><div className="max-h-[360px] overflow-auto divide-y divide-[#eef2ef]">{selected.slice(0,100).map(b=><div key={b.id} className="grid grid-cols-[1fr_auto] items-center px-5 py-3"><div><div className="text-sm font-semibold">{getBuildingAddress(b)}</div><div className="text-xs text-[#748078]">{b.borough||'Borough unavailable'} · Score {b.score?.toFixed(1)??'N/A'}</div></div><div className="text-right text-sm"><div className="font-semibold">{formatCurrency(b.netCost)}</div><div className="text-xs text-[#748078]">{b.emissionsSaved===null?'N/A':`${formatNumber(b.emissionsSaved,1)} tCO₂e/yr`}</div></div></div>)}</div></div>
+          <div className="card overflow-hidden"><div className="border-b border-[#e3e9e5] px-5 py-4"><h2 className="font-bold">Selected buildings · Maximum emissions reduction</h2></div><div className="max-h-[360px] overflow-auto divide-y divide-[#eef2ef]">{selected.slice(0,100).map((b,i)=><div key={`${b.id}-${i}`} className="grid grid-cols-[1fr_auto] items-center px-5 py-3"><div><div className="text-sm font-semibold">{getBuildingAddress(b)}</div><div className="text-xs text-[#748078]">{b.borough||'Borough unavailable'} · Score {formatScore(b.score)}</div></div><div className="text-right text-sm"><div className="font-semibold">{formatCurrency(b.netCost)}</div><div className="text-xs text-[#748078]">{b.emissionsSaved===null?'N/A':`${formatNumber(b.emissionsSaved,1)} tCO₂e/yr`}</div></div></div>)}</div></div>
           <div className="rounded-lg border border-[#dfe6e1] bg-white p-4 text-xs text-[#748078]"><strong className="text-[#202923]">Model assumptions:</strong> Selection uses estimated net heat-pump cost and estimated emissions savings from the CSV. Results are modeled estimates, not completed projects or guaranteed outcomes. The greedy algorithm fills the budget in descending strategy priority and skips buildings that would exceed it.</div>
         </section>
       </div>

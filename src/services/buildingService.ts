@@ -53,6 +53,13 @@ export const loadBuildings = async (): Promise<Building[]> => {
   if (!response.ok) throw new Error(`Could not load building data (${response.status})`)
   const csv = await response.text()
   const parsed = Papa.parse<Record<string, unknown>>(csv, { header: true, skipEmptyLines: true })
-  if (parsed.errors.length) console.warn('Some CSV rows could not be parsed', parsed.errors.slice(0, 5))
+  if (parsed.errors.length) {
+    const details = parsed.errors.slice(0, 5).map(error => {
+      const row = error.row === undefined ? '' : ` (row ${error.row + 1})`
+      return `${error.message}${row}`
+    })
+    const remaining = parsed.errors.length > details.length ? `; and ${parsed.errors.length - details.length} more` : ''
+    throw new Error(`CSV validation failed: ${details.join('; ')}${remaining}`)
+  }
   return parsed.data.map(normalizeBuilding)
 }

@@ -19,10 +19,13 @@ export const average = (values: Array<number | null | undefined>): number | null
   return valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null
 }
 
-export const sum = (values: Array<number | null | undefined>): number => values.reduce<number>(
-  (total, value) => total + (value !== null && value !== undefined && Number.isFinite(value) ? value : 0),
-  0,
-)
+export const countObserved = (values: Array<number | null | undefined>): number =>
+  values.filter((value): value is number => value !== null && value !== undefined && Number.isFinite(value)).length
+
+export const sum = (values: Array<number | null | undefined>): number | null => {
+  const valid = values.filter((value): value is number => value !== null && value !== undefined && Number.isFinite(value))
+  return valid.length ? valid.reduce((total, value) => total + value, 0) : null
+}
 
 export const boroughFromBbl = (bbl: string | null): string | null => {
   if (!bbl) return null
@@ -30,8 +33,11 @@ export const boroughFromBbl = (bbl: string | null): string | null => {
   return ({ '1': 'Manhattan', '2': 'Bronx', '3': 'Brooklyn', '4': 'Queens', '5': 'Staten Island' } as Record<string, string>)[digit] ?? null
 }
 
-export const costPerTon = (cost: number | null, savings: number | null): number | null =>
+export const upfrontCostPerAnnualTonne = (cost: number | null, savings: number | null): number | null =>
   cost !== null && savings !== null && savings > 0 ? cost / savings : null
+
+export const formatScore = (score: number | null): string =>
+  score === null ? 'Unavailable' : score.toFixed(2)
 
 export const formatNumber = (value: number | null, digits = 0): string =>
   value === null ? 'Unavailable' : new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(value)

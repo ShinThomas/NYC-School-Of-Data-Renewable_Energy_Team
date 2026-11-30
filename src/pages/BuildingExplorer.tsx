@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Map as MapIcon, List, Search, RotateCcw } from 'lucide-react'
 import Header from '../components/layout/Header'
 import type { Building } from '../types/building'
-import { getBuildingAddress } from '../utils/calculations'
+import { formatScore, getBuildingAddress } from '../utils/calculations'
 
 export default function BuildingExplorer({ buildings }: { buildings: Building[] }) {
   const [layout, setLayout] = useState<'map'|'list'>('map')
@@ -13,6 +13,7 @@ export default function BuildingExplorer({ buildings }: { buildings: Building[] 
   const [priority, setPriority] = useState('')
   const [minScore, setMinScore] = useState('')
   const [maxScore, setMaxScore] = useState('')
+  const [page, setPage] = useState(1)
   const boroughs = useMemo(() => [...new Set(buildings.map(b => b.borough).filter((v): v is string => !!v))].sort(), [buildings])
   const types = useMemo(() => [...new Set(buildings.map(b => b.buildingType).filter((v): v is string => !!v))].sort(), [buildings])
   const filtered = useMemo(() => buildings.filter(b => {
@@ -22,6 +23,16 @@ export default function BuildingExplorer({ buildings }: { buildings: Building[] 
       (!minScore || (b.score !== null && b.score >= Number(minScore))) &&
       (!maxScore || (b.score !== null && b.score <= Number(maxScore)))
   }), [buildings, search, borough, type, priority, minScore, maxScore])
+  const pageSize = 50
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const currentPage = Math.min(page, pages)
+  const pageBuildings = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
+  useEffect(() => {
+    setPage(1)
+  }, [search, borough, type, priority, minScore, maxScore])
+  useEffect(() => {
+    if (page > pages) setPage(pages)
+  }, [page, pages])
   const reset = () => { setSearch(''); setBorough(''); setType(''); setPriority(''); setMinScore(''); setMaxScore('') }
 
   return (
@@ -49,9 +60,10 @@ export default function BuildingExplorer({ buildings }: { buildings: Building[] 
             </div>
           ) : (
             <div className="card max-h-[580px] divide-y divide-[#eef2ef] overflow-auto">
-              {filtered.slice(0,100).map(b=><Link key={b.id} to={`/buildings/${encodeURIComponent(b.id)}`} className="flex items-center px-4 py-3 hover:bg-[#f8faf8]"><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{getBuildingAddress(b)}</div><div className="mt-1 text-xs text-[#748078]">{b.borough || 'Borough unavailable'} · BIN {b.bin || 'Unavailable'}</div></div><span className={`ml-3 rounded-full px-2 py-1 text-xs font-bold priority-${b.priority?.toLowerCase()}`}>{b.score?.toFixed(1) ?? 'N/A'}</span></Link>)}
+              {pageBuildings.map(b=><Link key={b.id} to={`/buildings/${encodeURIComponent(b.id)}`} className="flex items-center px-4 py-3 hover:bg-[#f8faf8]"><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{getBuildingAddress(b)}</div><div className="mt-1 text-xs text-[#748078]">{b.borough || 'Borough unavailable'} · BIN {b.bin || 'Unavailable'}</div></div><span className={`ml-3 rounded-full px-2 py-1 text-xs font-bold priority-${b.priority?.toLowerCase()}`}>{formatScore(b.score)}</span></Link>)}
             </div>
           )}
+          {layout === 'list' && <div className="mt-3 flex items-center justify-between text-xs"><span>Showing {filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length.toLocaleString()} buildings</span><div className="flex items-center gap-2"><button disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} className="rounded-md border border-[#dfe6e1] bg-white px-3 py-1.5 disabled:opacity-40">Previous</button><span>Page {currentPage} of {pages}</span><button disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)} className="rounded-md border border-[#dfe6e1] bg-white px-3 py-1.5 disabled:opacity-40">Next</button></div></div>}
         </section>
       </div>
     </>

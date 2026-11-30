@@ -1,5 +1,25 @@
 export type Priority = 'High' | 'Medium' | 'Low'
 
+export interface GeographicLocation {
+  propertyId: string
+  bin: string | null
+  bbl: string | null
+  latitude: number | null
+  longitude: number | null
+  geographySource: string | null
+  matchType: 'BIN' | 'BBL_fallback' | 'none'
+  matchStatus: 'matched' | 'ambiguous' | 'unmatched' | 'invalid_identifier'
+  sourceFeatureId: string | null
+  buildingName: string | null
+  constructionYear: string | null
+  heightRoof: string | null
+  geometrySource: string | null
+  address: string | null
+  buildingClass: string | null
+  numFloors: string | null
+  numBuildings: string | null
+}
+
 export interface Building {
   id: string
   propertyId: string

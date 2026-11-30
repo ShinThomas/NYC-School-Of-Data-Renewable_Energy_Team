@@ -11,3 +11,13 @@ button { cursor: pointer; }
 .priority-medium { color: #9a6700; background: #fff4d6; }
 .priority-low { color: #b42318; background: #feeceb; }
 .leaflet-container { font-family: inherit; }
+.geographic-marker-wrapper { background: transparent; border: 0; }
+.geographic-marker { display: block; width: 14px; height: 14px; border: 2px solid white; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+.geographic-marker--building { border-radius: 50%; }
+.geographic-marker--tax-lot { border-radius: 2px; transform: rotate(45deg); }
+.geographic-marker--high { background: #176b4d; }
+.geographic-marker--medium { background: #d49b2a; }
+.geographic-marker--low { background: #b42318; }
+.geographic-marker--unknown { background: #667085; }
+.building-map-legend-bin { width: 9px; height: 9px; border-radius: 50%; background: #667085; }
+.building-map-legend-bbl { width: 8px; height: 8px; border-radius: 1px; background: #667085; transform: rotate(45deg); }

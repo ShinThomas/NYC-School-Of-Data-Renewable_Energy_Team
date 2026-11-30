@@ -1,0 +1,59 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Map as MapIcon, List, Search, RotateCcw } from 'lucide-react'
+import Header from '../components/layout/Header'
+import type { Building } from '../types/building'
+import { getBuildingAddress } from '../utils/calculations'
+
+export default function BuildingExplorer({ buildings }: { buildings: Building[] }) {
+  const [layout, setLayout] = useState<'map'|'list'>('map')
+  const [search, setSearch] = useState('')
+  const [borough, setBorough] = useState('')
+  const [type, setType] = useState('')
+  const [priority, setPriority] = useState('')
+  const [minScore, setMinScore] = useState('')
+  const [maxScore, setMaxScore] = useState('')
+  const boroughs = useMemo(() => [...new Set(buildings.map(b => b.borough).filter((v): v is string => !!v))].sort(), [buildings])
+  const types = useMemo(() => [...new Set(buildings.map(b => b.buildingType).filter((v): v is string => !!v))].sort(), [buildings])
+  const filtered = useMemo(() => buildings.filter(b => {
+    const hay = `${getBuildingAddress(b)} ${b.bin || ''} ${b.bbl || ''}`.toLowerCase()
+    return (!search || hay.includes(search.toLowerCase())) && (!borough || b.borough === borough) &&
+      (!type || b.buildingType === type) && (!priority || b.priority === priority) &&
+      (!minScore || (b.score !== null && b.score >= Number(minScore))) &&
+      (!maxScore || (b.score !== null && b.score <= Number(maxScore)))
+  }), [buildings, search, borough, type, priority, minScore, maxScore])
+  const reset = () => { setSearch(''); setBorough(''); setType(''); setPriority(''); setMinScore(''); setMaxScore('') }
+
+  return (
+    <>
+      <Header title="Building Explorer" description="Map and filter buildings with decarbonization assessments" />
+      <div className="grid gap-5 p-5 lg:grid-cols-[280px_minmax(0,1fr)] lg:p-8">
+        <aside className="card h-fit p-4">
+          <div className="mb-4 flex items-center justify-between"><h2 className="font-bold">Filters</h2><button onClick={reset} className="flex items-center gap-1 text-xs font-semibold text-[#176b4d]"><RotateCcw size={13}/>Reset</button></div>
+          <label className="relative block"><Search className="absolute left-3 top-2.5 text-[#748078]" size={15}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Address, BIN, or BBL" className="w-full rounded-lg border border-[#dfe6e1] py-2 pl-9 pr-3 text-sm"/></label>
+          <div className="mt-3 space-y-3">
+            <label className="block text-xs font-semibold text-[#748078]">Borough<select value={borough} onChange={e=>setBorough(e.target.value)} className="mt-1 w-full rounded-lg border border-[#dfe6e1] bg-white p-2 text-sm"><option value="">All boroughs</option>{boroughs.map(v=><option key={v}>{v}</option>)}</select></label>
+            <label className="block text-xs font-semibold text-[#748078]">Building type<select value={type} onChange={e=>setType(e.target.value)} className="mt-1 w-full rounded-lg border border-[#dfe6e1] bg-white p-2 text-sm"><option value="">All types</option>{types.map(v=><option key={v}>{v}</option>)}</select></label>
+            <label className="block text-xs font-semibold text-[#748078]">Priority<select value={priority} onChange={e=>setPriority(e.target.value)} className="mt-1 w-full rounded-lg border border-[#dfe6e1] bg-white p-2 text-sm"><option value="">All priorities</option><option>High</option><option>Medium</option><option>Low</option></select></label>
+            <div><div className="text-xs font-semibold text-[#748078]">Decarbonization score</div><div className="mt-1 grid grid-cols-2 gap-2"><input type="number" min="0" max="100" value={minScore} onChange={e=>setMinScore(e.target.value)} placeholder="Min" className="w-full rounded-lg border border-[#dfe6e1] p-2 text-sm"/><input type="number" min="0" max="100" value={maxScore} onChange={e=>setMaxScore(e.target.value)} placeholder="Max" className="w-full rounded-lg border border-[#dfe6e1] p-2 text-sm"/></div></div>
+          </div>
+        </aside>
+        <section>
+          <div className="mb-3 flex items-center justify-between"><div className="text-sm font-semibold">{filtered.length.toLocaleString()} buildings</div><div className="flex rounded-lg border border-[#dfe6e1] bg-white p-1"><button onClick={()=>setLayout('map')} className={`rounded-md p-1.5 ${layout==='map'?'bg-[#edf5f1] text-[#176b4d]':''}`} aria-label="Map layout"><MapIcon size={17}/></button><button onClick={()=>setLayout('list')} className={`rounded-md p-1.5 ${layout==='list'?'bg-[#edf5f1] text-[#176b4d]':''}`} aria-label="List layout"><List size={17}/></button></div></div>
+          {layout === 'map' ? (
+            <div className="card overflow-hidden">
+              <div className="flex h-[280px] items-center justify-center bg-[linear-gradient(135deg,#edf3ef,#e6eee9)] text-center sm:h-[520px]">
+                <div className="max-w-md px-6"><MapIcon className="mx-auto mb-3 text-[#176b4d]" size={36}/><h2 className="font-bold">Geographic coordinates are not connected</h2><p className="mt-2 text-sm text-[#748078]">The current CSV contains borough-derived geography and BBL/BIN identifiers, but no latitude or longitude fields. Addresses are not automatically geocoded to avoid inventing locations.</p></div>
+              </div>
+              <div className="flex items-center gap-4 border-t border-[#e3e9e5] px-4 py-3 text-xs"><span className="font-semibold">Score legend</span><span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-[#176b4d]"/>High ≥80</span><span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-[#d49b2a]"/>Medium 50–79</span><span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-[#b42318]"/>Low &lt;50</span></div>
+            </div>
+          ) : (
+            <div className="card max-h-[580px] divide-y divide-[#eef2ef] overflow-auto">
+              {filtered.slice(0,100).map(b=><Link key={b.id} to={`/buildings/${encodeURIComponent(b.id)}`} className="flex items-center px-4 py-3 hover:bg-[#f8faf8]"><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{getBuildingAddress(b)}</div><div className="mt-1 text-xs text-[#748078]">{b.borough || 'Borough unavailable'} · BIN {b.bin || 'Unavailable'}</div></div><span className={`ml-3 rounded-full px-2 py-1 text-xs font-bold priority-${b.priority?.toLowerCase()}`}>{b.score?.toFixed(1) ?? 'N/A'}</span></Link>)}
+            </div>
+          )}
+        </section>
+      </div>
+    </>
+  )
+}

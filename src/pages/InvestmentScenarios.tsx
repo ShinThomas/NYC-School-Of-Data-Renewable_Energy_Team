@@ -1,0 +1,78 @@
+import { useMemo, useState } from 'react'
+import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { AlertCircle, Calculator } from 'lucide-react'
+import Header from '../components/layout/Header'
+import type { Building } from '../types/building'
+import { average, formatCurrency, formatNumber, getBuildingAddress, sum } from '../utils/calculations'
+
+type Strategy = 'Maximum emissions reduction' | 'Cost efficiency' | 'Balanced'
+
+function selectBuildings(buildings: Building[], budget: number, limit: number, minScore: number, borough: string, strategy: Strategy): Building[] {
+  const candidates = buildings.filter(b =>
+    b.netCost !== null && b.netCost > 0 && b.emissionsSaved !== null &&
+    (b.score !== null && b.score >= minScore) && (!borough || b.borough === borough)
+  )
+  const ranked = [...candidates].sort((a,b) => {
+    const efficiencyA=(a.emissionsSaved||0)/a.netCost!
+    const efficiencyB=(b.emissionsSaved||0)/b.netCost!
+    if(strategy==='Maximum emissions reduction') return (b.emissionsSaved||0)-(a.emissionsSaved||0)
+    if(strategy==='Cost efficiency') return efficiencyB-efficiencyA
+    const scoreA=(a.score||0)/100 + 0.7*efficiencyA*100000
+    const scoreB=(b.score||0)/100 + 0.7*efficiencyB*100000
+    return scoreB-scoreA
+  })
+  const selected: Building[]=[]; let invested=0
+  for(const building of ranked){
+    if(selected.length>=limit) break
+    if(invested+building.netCost!<=budget){selected.push(building); invested+=building.netCost!}
+  }
+  return selected
+}
+
+export default function InvestmentScenarios({ buildings }: { buildings: Building[] }) {
+  const [budget,setBudget]=useState(50_000_000)
+  const [borough,setBorough]=useState('')
+  const [minScore,setMinScore]=useState(50)
+  const [limit,setLimit]=useState(100)
+  const boroughs=[...new Set(buildings.map(b=>b.borough).filter((v):v is string=>!!v))].sort()
+  const eligibleCost=(b: Building)=>b.netCost!==null&&b.netCost>0&&b.emissionsSaved!==null&&(b.score!==null&&b.score>=minScore)&&(!borough||b.borough===borough)
+  const eligible=buildings.filter(eligibleCost)
+  const strategies: Strategy[]=['Maximum emissions reduction','Cost efficiency','Balanced']
+  const results=useMemo(()=>Object.fromEntries(strategies.map(strategy=>{
+    const selected=selectBuildings(buildings,budget,limit,minScore,borough,strategy)
+    return [strategy,selected]
+  })) as Record<Strategy,Building[]>,[buildings,budget,limit,minScore,borough])
+
+  const selected=results['Maximum emissions reduction']
+  const investment=sum(selected.map(b=>b.netCost))
+  const savings=sum(selected.map(b=>b.emissionsSaved))
+  const comparison=strategies.map(strategy=>{const rows=results[strategy];const cost=sum(rows.map(b=>b.netCost));const reduction=sum(rows.map(b=>b.emissionsSaved));return {name:strategy,investment:cost/1000000,reduction}})
+  const allocation=[{name:'Selected investment',value:investment/1000000},{name:'Remaining budget',value:Math.max(0,(budget-investment)/1000000)}]
+  const boroughChart=['Manhattan','Bronx','Brooklyn','Queens','Staten Island'].map(name=>({name,count:selected.filter(b=>b.borough===name).length,reduction:sum(selected.filter(b=>b.borough===name).map(b=>b.emissionsSaved))}))
+
+  return (
+    <>
+      <Header title="Investment Scenarios" description="Model budget-constrained building electrification strategies" />
+      <div className="grid gap-5 p-5 lg:grid-cols-[280px_minmax(0,1fr)] lg:p-8">
+        <aside className="card h-fit p-4">
+          <div className="mb-4 flex items-center gap-2"><Calculator size={17} className="text-[#176b4d]"/><h2 className="font-bold">Scenario controls</h2></div>
+          <label className="block text-xs font-semibold text-[#748078]">Total budget<div className="mt-2 flex items-center gap-2"><input type="range" min="1000000" max="500000000" step="1000000" value={budget} onChange={e=>setBudget(Number(e.target.value))} className="w-full accent-[#176b4d]"/><input type="number" value={budget} onChange={e=>setBudget(Number(e.target.value)||0)} className="w-28 rounded-lg border border-[#dfe6e1] p-2 text-sm"/></div><div className="mt-1 text-sm text-[#202923]">{formatCurrency(budget)}</div></label>
+          <div className="mt-4 space-y-3"><label className="block text-xs font-semibold text-[#748078]">Borough<select value={borough} onChange={e=>setBorough(e.target.value)} className="mt-1 w-full rounded-lg border border-[#dfe6e1] bg-white p-2 text-sm"><option value="">All boroughs</option>{boroughs.map(v=><option key={v}>{v}</option>)}</select></label><label className="block text-xs font-semibold text-[#748078]">Minimum score<input type="number" min="0" max="100" value={minScore} onChange={e=>setMinScore(Number(e.target.value)||0)} className="mt-1 w-full rounded-lg border border-[#dfe6e1] p-2 text-sm"/></label><label className="block text-xs font-semibold text-[#748078]">Maximum buildings<input type="number" min="1" value={limit} onChange={e=>setLimit(Math.max(1,Number(e.target.value)||1))} className="mt-1 w-full rounded-lg border border-[#dfe6e1] p-2 text-sm"/></label></div>
+          {eligible.length===0&&<div className="mt-4 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertCircle size={16} className="shrink-0"/>No buildings have both cost and emissions-savings fields matching this scenario.</div>}
+        </aside>
+        <section className="space-y-5">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+            {[['Buildings selected',formatNumber(selected.length)],['Estimated investment',formatCurrency(investment)],['Remaining budget',formatCurrency(Math.max(0,budget-investment))],['Emissions reduction',`${formatNumber(savings,1)} tCO₂e/yr`],['Average score',average(selected.map(b=>b.score))===null?'Unavailable':`${average(selected.map(b=>b.score))!.toFixed(1)} / 100`]].map(([label,value])=><div className="card p-4" key={label}><div className="text-xs text-[#748078]">{label}</div><div className="mt-2 text-lg font-bold">{value}</div></div>)}
+          </div>
+          <div className="grid gap-5 xl:grid-cols-2">
+            <div className="card p-5"><h2 className="font-bold">Budget allocation</h2><div className="h-[230px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={allocation} layout="vertical"><CartesianGrid stroke="#edf1ee" horizontal={false}/><XAxis type="number" tick={{fontSize:11}}/><YAxis type="category" dataKey="name" width={125} tick={{fontSize:11}}/><Tooltip/><Bar dataKey="value" name="Million USD" fill="#176b4d" radius={[0,5,5,0]}/></BarChart></ResponsiveContainer></div></div>
+            <div className="card p-5"><h2 className="font-bold">Selected buildings by borough</h2><div className="h-[230px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={boroughChart}><CartesianGrid stroke="#edf1ee" vertical={false}/><XAxis dataKey="name" tick={{fontSize:10}}/><YAxis tick={{fontSize:11}}/><Tooltip/><Bar dataKey="count" name="Buildings" fill="#39a978" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div></div>
+          </div>
+          <div className="card p-5"><h2 className="font-bold">Strategy comparison</h2><p className="mt-1 text-xs text-[#748078]">Greedy budget-constrained ordering. It does not guarantee the global optimum.</p><div className="mt-4 grid gap-3 md:grid-cols-3">{comparison.map(r=><div key={r.name} className="rounded-lg border border-[#e3e9e5] p-4"><div className="text-sm font-semibold">{r.name}</div><div className="mt-3 text-xs text-[#748078]">Buildings</div><div className="text-xl font-bold">{formatNumber(results[r.name as Strategy].length)}</div><div className="mt-2 text-xs text-[#748078]">Estimated reduction</div><div className="text-sm font-bold">{formatNumber(r.reduction,1)} tCO₂e/yr</div></div>)}</div></div>
+          <div className="card overflow-hidden"><div className="border-b border-[#e3e9e5] px-5 py-4"><h2 className="font-bold">Selected buildings · Maximum emissions reduction</h2></div><div className="max-h-[360px] overflow-auto divide-y divide-[#eef2ef]">{selected.slice(0,100).map(b=><div key={b.id} className="grid grid-cols-[1fr_auto] items-center px-5 py-3"><div><div className="text-sm font-semibold">{getBuildingAddress(b)}</div><div className="text-xs text-[#748078]">{b.borough||'Borough unavailable'} · Score {b.score?.toFixed(1)??'N/A'}</div></div><div className="text-right text-sm"><div className="font-semibold">{formatCurrency(b.netCost)}</div><div className="text-xs text-[#748078]">{b.emissionsSaved===null?'N/A':`${formatNumber(b.emissionsSaved,1)} tCO₂e/yr`}</div></div></div>)}</div></div>
+          <div className="rounded-lg border border-[#dfe6e1] bg-white p-4 text-xs text-[#748078]"><strong className="text-[#202923]">Model assumptions:</strong> Selection uses estimated net heat-pump cost and estimated emissions savings from the CSV. Results are modeled estimates, not completed projects or guaranteed outcomes. The greedy algorithm fills the budget in descending strategy priority and skips buildings that would exceed it.</div>
+        </section>
+      </div>
+    </>
+  )
+}

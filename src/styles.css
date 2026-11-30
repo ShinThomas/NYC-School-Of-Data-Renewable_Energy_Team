@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+:root { font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; color: #202923; background: #f6f8f6; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+.card { background: white; border: 1px solid #e3e9e5; border-radius: 12px; box-shadow: 0 1px 2px rgba(21,61,50,.04); }
+.muted { color: #748078; }
+.priority-high { color: #176b4d; background: #eaf4ef; }
+.priority-medium { color: #9a6700; background: #fff4d6; }
+.priority-low { color: #b42318; background: #feeceb; }
+.leaflet-container { font-family: inherit; }

@@ -1,5 +1,10 @@
 .DS_Store
-audit/
+audit/*
+!audit/
+!audit/decarbonization_overlap_audit_summary.md
+!audit/decarbonization_overlap_audit_groups.csv
+!audit/decarbonization_overlap_audit_children.csv
+!audit/decarbonization_BIN_3000000_review.csv
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

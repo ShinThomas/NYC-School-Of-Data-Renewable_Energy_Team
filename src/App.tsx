@@ -7,18 +7,39 @@ import BuildingProfile from './pages/BuildingProfile'
 import Prioritization from './pages/Prioritization'
 import InvestmentScenarios from './pages/InvestmentScenarios'
 import { loadBuildings } from './services/buildingService'
+import { loadOverlapAudit } from './services/overlapService'
 import type { Building } from './types/building'
+import type { OverlapAudit } from './types/overlap'
 
 export default function App() {
   const [buildings, setBuildings] = useState<Building[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [overlapAudit, setOverlapAudit] = useState<OverlapAudit | null>(null)
+  const [overlapAuditLoading, setOverlapAuditLoading] = useState(true)
+  const [overlapAuditError, setOverlapAuditError] = useState<string | null>(null)
 
   useEffect(() => {
-    loadBuildings().then(setBuildings).catch((e) => setError(e instanceof Error ? e.message : 'Unable to load data')).finally(() => setLoading(false))
+    let active = true
+    loadBuildings()
+      .then(data => { if (active) setBuildings(data) })
+      .catch(e => { if (active) setError(e instanceof Error ? e.message : 'Unable to load data') })
+      .finally(() => { if (active) setLoading(false) })
+    loadOverlapAudit()
+      .then(data => { if (active) setOverlapAudit(data) })
+      .catch(e => { if (active) setOverlapAuditError(e instanceof Error ? e.message : 'Unable to load overlap audit') })
+      .finally(() => { if (active) setOverlapAuditLoading(false) })
+    return () => { active = false }
   }, [])
 
-  const context = useMemo(() => ({ buildings, loading, error }), [buildings, loading, error])
+  const context = useMemo(() => ({
+    buildings,
+    loading,
+    error,
+    overlapAudit,
+    overlapAuditLoading,
+    overlapAuditError,
+  }), [buildings, loading, error, overlapAudit, overlapAuditLoading, overlapAuditError])
   return (
     <MainLayout>
       {loading ? (

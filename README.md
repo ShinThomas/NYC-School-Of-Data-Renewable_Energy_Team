@@ -56,6 +56,13 @@ Planned steps:
 ## Findings and Deliverables
 To be updated as analysis progresses.
 
+## Assessment records and overlap audit
+
+The dashboard dataset contains property-ID assessments; a property ID does not necessarily represent one unique physical building. The overlap audit links candidate parent and child assessments for review, but its confidence labels are not external verification or automatic deduplication. Repeated BINs or BBLs alone are not proof of duplication.
+
+The frontend loads the audit files in `audit/` separately from the scored CSV. Its conservative overlap-screened emissions estimate is an audit-derived screening calculation, not corrected emissions or a verified building-level total. The original scored records, scoring methodology, emissions values, costs, and scenario selection remain unchanged.
+
+
 ## Team
 
 | Name               | Role                | Email               |

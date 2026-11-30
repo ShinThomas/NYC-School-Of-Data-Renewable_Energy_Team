@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react'
 import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { AlertCircle, Calculator } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import Header from '../components/layout/Header'
 import type { Building } from '../types/building'
+import type { OverlapContextProps, OverlapRelationship } from '../types/overlap'
 import { average, countObserved, formatCurrency, formatNumber, formatScore, getBuildingAddress, sum } from '../utils/calculations'
+import { getSelectedRelationships } from '../utils/overlap'
+import { AuditConfidenceBadge } from '../components/OverlapStatusBadge'
 
 type Strategy = 'Maximum emissions reduction' | 'Cost efficiency' | 'Balanced'
 
@@ -29,7 +33,12 @@ function selectBuildings(buildings: Building[], budget: number, limit: number, m
   return selected
 }
 
-export default function InvestmentScenarios({ buildings }: { buildings: Building[] }) {
+export default function InvestmentScenarios({
+  buildings,
+  overlapAudit,
+  overlapAuditLoading,
+  overlapAuditError,
+}: { buildings: Building[] } & OverlapContextProps) {
   const [budget,setBudget]=useState(50_000_000)
   const [borough,setBorough]=useState('')
   const [minScore,setMinScore]=useState(50)
@@ -43,6 +52,11 @@ export default function InvestmentScenarios({ buildings }: { buildings: Building
     return [strategy,selected]
   })) as Record<Strategy,Building[]>,[buildings,budget,limit,minScore,borough])
 
+  const overlapFindings = overlapAudit ? strategies.flatMap(strategy => {
+    const selectedIds = new Set(results[strategy].map(building => building.propertyId))
+    return getSelectedRelationships(selectedIds, overlapAudit).map(relationship => ({ strategy, relationship }))
+  }) : []
+  const buildingById = new Map(buildings.map(building => [building.propertyId, building]))
   const selected=results['Maximum emissions reduction']
   const investment=sum(selected.map(b=>b.netCost))
   const savings=sum(selected.map(b=>b.emissionsSaved))
@@ -76,6 +90,35 @@ export default function InvestmentScenarios({ buildings }: { buildings: Building
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
             {kpis.map(({label,value,detail})=><div className="card p-4" key={label}><div className="text-xs text-[#748078]">{label}</div><div className="mt-2 text-lg font-bold">{value}</div><div className="mt-1 text-xs text-[#748078]">{detail}</div></div>)}
           </div>
+          <section className="card p-5">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="mt-0.5 shrink-0 text-amber-700" size={18}/>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-bold">Parent-child assessment overlap check</h2>
+                <p className="mt-1 text-xs leading-5 text-[#748078]">A finding is shown only when both assessments in an audited relationship are selected by the same strategy. Selection and optimization results are not changed.</p>
+              </div>
+            </div>
+            {overlapAudit && !overlapAudit.isComplete && <p role="status" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Audit completeness could not be verified. Any listed pairs come from loaded rows only; missing matches are not treated as no overlap.</p>}
+            {overlapAuditLoading && <p className="mt-4 text-sm text-[#748078]">Loading overlap audit; scenario selections have not been checked yet.</p>}
+            {!overlapAuditLoading && !overlapAudit && <p role="status" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Selected assessments cannot be checked because the overlap audit is unavailable{overlapAuditError ? `: ${overlapAuditError}` : '.'}</p>}
+            {overlapAudit && overlapFindings.length === 0 && <p className="mt-4 rounded-lg border border-[#e3e9e5] bg-[#f8faf8] p-3 text-sm text-[#748078]">{overlapAudit.isComplete ? 'No linked parent-child assessments were found together in the current selections. This is not proof that no overlap exists.' : 'No linked pair was found in the loaded audit rows, but audit completeness could not be verified; selected assessments cannot be conclusively cleared.'}</p>}
+            {overlapAudit && overlapFindings.length > 0 && (
+              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
+                <p className="text-sm font-semibold text-amber-900">{overlapFindings.length} strategy-specific audit finding{overlapFindings.length === 1 ? '' : 's'} appear across the current selections. These records remain selected; no records or calculations were changed.</p>
+                <ul className="mt-3 space-y-3">
+                  {overlapFindings.map(({ strategy, relationship }, index) => (
+                    <ScenarioOverlapFinding
+                      key={`${strategy}-${relationship.auditGroupId}-${relationship.parentPropertyId}-${relationship.childPropertyId}-${index}`}
+                      strategy={strategy}
+                      relationship={relationship}
+                      buildingById={buildingById}
+                    />
+                  ))}
+                </ul>
+              </div>
+            )}
+            {overlapAudit?.warnings.map(warning => <p role="status" key={warning} className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">{warning}</p>)}
+          </section>
           <div className="grid gap-5 xl:grid-cols-2">
             <div className="card p-5"><h2 className="font-bold">Budget allocation</h2><div className="h-[230px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={allocation} layout="vertical"><CartesianGrid stroke="#edf1ee" horizontal={false}/><XAxis type="number" tick={{fontSize:11}}/><YAxis type="category" dataKey="name" width={125} tick={{fontSize:11}}/><Tooltip/><Bar dataKey="value" name="Million USD" fill="#176b4d" radius={[0,5,5,0]}/></BarChart></ResponsiveContainer></div></div>
             <div className="card p-5"><h2 className="font-bold">Selected buildings by borough</h2><div className="h-[230px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={boroughChart}><CartesianGrid stroke="#edf1ee" vertical={false}/><XAxis dataKey="name" tick={{fontSize:10}}/><YAxis tick={{fontSize:11}}/><Tooltip/><Bar dataKey="count" name="Buildings" fill="#39a978" radius={[5,5,0,0]}/></BarChart></ResponsiveContainer></div></div>
@@ -86,5 +129,36 @@ export default function InvestmentScenarios({ buildings }: { buildings: Building
         </section>
       </div>
     </>
+  )
+}
+
+function ScenarioOverlapFinding({
+  strategy,
+  relationship,
+  buildingById,
+}: {
+  strategy: Strategy
+  relationship: OverlapRelationship
+  buildingById: Map<string, Building>
+}) {
+  const parent = buildingById.get(relationship.parentPropertyId)
+  const child = buildingById.get(relationship.childPropertyId)
+  const parentLabel = parent ? getBuildingAddress(parent) : relationship.parentPropertyName || `Property ${relationship.parentPropertyId}`
+  const childLabel = child ? getBuildingAddress(child) : relationship.childPropertyName || `Property ${relationship.childPropertyId}`
+  return (
+    <li className="rounded-lg border border-amber-200 bg-white p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs font-semibold text-[#526057]">{strategy} · audit group {relationship.auditGroupId}</div>
+        <AuditConfidenceBadge confidence={relationship.confidence}/>
+      </div>
+      <div className="mt-2 text-sm">
+        Parent: {parent ? <Link to={`/buildings/${encodeURIComponent(parent.id)}`} className="font-semibold text-[#176b4d] hover:underline">{parentLabel}</Link> : <span className="font-semibold">{parentLabel}</span>}
+        <span className="text-xs text-[#748078]"> · ID {relationship.parentPropertyId}</span>
+      </div>
+      <div className="mt-1 text-sm">
+        Child: {child ? <Link to={`/buildings/${encodeURIComponent(child.id)}`} className="font-semibold text-[#176b4d] hover:underline">{childLabel}</Link> : <span className="font-semibold">{childLabel}</span>}
+        <span className="text-xs text-[#748078]"> · ID {relationship.childPropertyId}</span>
+      </div>
+    </li>
   )
 }

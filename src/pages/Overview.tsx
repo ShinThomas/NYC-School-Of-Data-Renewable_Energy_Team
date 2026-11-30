@@ -1,11 +1,18 @@
-import { ArrowRight, Building2, DollarSign, Leaf, TrendingUp } from 'lucide-react'
+import { AlertCircle, ArrowRight, Building2, DollarSign, Leaf, TrendingUp } from 'lucide-react'
 import { BarChart, Bar, CartesianGrid, ResponsiveContainer, ScatterChart, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import { Link } from 'react-router-dom'
 import Header from '../components/layout/Header'
 import type { Building } from '../types/building'
+import type { OverlapAudit, OverlapContextProps } from '../types/overlap'
 import { average, countObserved, formatCompact, formatCurrency, formatNumber, formatScore, getBuildingAddress, sum } from '../utils/calculations'
+import { getHighestRecordConfidence, getRecordRelationships } from '../utils/overlap'
 
-export default function Overview({ buildings }: { buildings: Building[] }) {
+export default function Overview({
+  buildings,
+  overlapAudit,
+  overlapAuditLoading,
+  overlapAuditError,
+}: { buildings: Building[] } & OverlapContextProps) {
   const avgScore = average(buildings.map(b => b.score))
   const scoreCount = countObserved(buildings.map(b => b.score))
   const highCount = buildings.filter(b => b.priority === 'High').length
@@ -13,6 +20,15 @@ export default function Overview({ buildings }: { buildings: Building[] }) {
   const emissionsCount = countObserved(buildings.map(b => b.emissionsSaved))
   const investment = sum(buildings.map(b => b.netCost))
   const investmentCount = countObserved(buildings.map(b => b.netCost))
+  const propertyIds = new Set(buildings.map(building => building.propertyId))
+  const overlapRecordCounts = overlapAudit ? countOverlapRecords(propertyIds, overlapAudit) : null
+  const auditBaselineMatches = overlapAudit?.auditedDatasetEmissionsTco2e !== null &&
+    overlapAudit?.auditedDatasetEmissionsTco2e !== undefined &&
+    emissions !== null &&
+    Math.abs(emissions - overlapAudit.auditedDatasetEmissionsTco2e) <= 0.02
+  const screeningEstimate = auditBaselineMatches && overlapAudit?.isComplete && emissions !== null && overlapAudit.screeningExposureTco2e !== null
+    ? emissions - overlapAudit.screeningExposureTco2e
+    : null
   const kpis = [
     { label: 'Buildings analyzed', value: formatNumber(buildings.length), icon: Building2 },
     { label: 'Average score', value: avgScore === null ? 'Unavailable' : `${formatScore(avgScore)} / 100`, detail: `${scoreCount.toLocaleString()} of ${buildings.length.toLocaleString()} buildings with scores`, icon: TrendingUp },
@@ -46,6 +62,50 @@ export default function Overview({ buildings }: { buildings: Building[] }) {
             </div>
           ))}
         </div>
+        <section className="card p-5">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 shrink-0 text-[#9a6700]" size={19}/>
+            <div className="min-w-0 flex-1">
+              <h2 className="font-bold">Parent-child overlap screening</h2>
+              <p className="mt-1 text-xs leading-5 text-[#748078]">
+                Records are property-ID assessments, not necessarily unique physical buildings. Repeated BINs or BBLs alone do not prove duplication.
+                Record counts use each property ID’s highest linked audit confidence; individual relationships keep their own classifications.
+              </p>
+            </div>
+          </div>
+          {overlapAuditError && <p role="status" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Overlap audit unavailable: {overlapAuditError}. Original scored data and totals remain available; overlap statuses are not inferred.</p>}
+          {overlapAudit && !overlapAudit.isComplete && <p role="status" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Audit completeness could not be verified. Unmatched records are not classified as having no identified overlap.</p>}
+          {overlapAudit && overlapAudit.warnings.map(warning => <p role="status" key={warning} className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{warning}</p>)}
+          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+            {[
+              { label: `Confirmed overlap records${overlapAudit && !overlapAudit.isComplete ? ' (loaded)' : ''}`, value: overlapAuditLoading ? 'Loading…' : formatNumber(overlapRecordCounts?.confirmed ?? null) },
+              { label: `Likely overlap records${overlapAudit && !overlapAudit.isComplete ? ' (loaded)' : ''}`, value: overlapAuditLoading ? 'Loading…' : formatNumber(overlapRecordCounts?.likely ?? null) },
+              { label: `Possible overlap records (audit uncertain)${overlapAudit && !overlapAudit.isComplete ? ' (loaded)' : ''}`, value: overlapAuditLoading ? 'Loading…' : formatNumber(overlapRecordCounts?.uncertain ?? null) },
+              { label: 'No identified overlap', value: overlapAuditLoading ? 'Loading…' : formatNumber(overlapRecordCounts?.none ?? null) },
+              { label: `Potential parent-child relationships${overlapAudit && !overlapAudit.isComplete ? ' loaded' : ''}`, value: overlapAuditLoading ? 'Loading…' : formatNumber(overlapAudit?.relationships.length ?? null) },
+              { label: 'Original dataset emissions', value: `${formatNumber(emissions, 2)} tCO₂e/yr` },
+              { label: 'Audit-reported overlap exposure', value: `${formatNumber(overlapAudit?.screeningExposureTco2e ?? null, 2)} tCO₂e/yr` },
+            ].map(metric => (
+              <div key={metric.label} className="rounded-lg bg-[#f8faf8] p-3">
+                <div className="text-xs leading-4 text-[#748078]">{metric.label}</div>
+                <div className="mt-2 text-sm font-bold">{metric.value}</div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 rounded-lg border border-[#dfe6e1] bg-[#f8faf8] p-4 text-sm">
+            <div className="font-semibold">Conservative overlap-screened estimate</div>
+            <div className="mt-1 text-lg font-bold">{screeningEstimate === null ? 'Unavailable' : `${formatNumber(screeningEstimate, 2)} tCO₂e/yr`}</div>
+            <p className="mt-1 text-xs leading-5 text-[#748078]">
+              Audit-derived screening calculation: original dataset total minus the report’s disjoint confirmed+likely overlap exposure.
+              This is not corrected emissions or a verified building-level total.
+              {screeningEstimate === null && overlapAudit && !auditBaselineMatches && ' The loaded scored-data total does not match the audit summary baseline, so no screened estimate is calculated.'}
+              {screeningEstimate === null && overlapAudit && !overlapAudit.isComplete && ' Audit completeness could not be verified, so no screened estimate is calculated.'}
+            </p>
+            {overlapAudit?.genericBinReviewRecordCount !== null && overlapAudit?.genericBinReviewRecordCount !== undefined && (
+              <p className="mt-2 text-xs text-[#748078]">The dedicated BIN 3000000 review covers {formatNumber(overlapAudit.genericBinReviewRecordCount)} records; that repeated token is not used as proof of overlap.</p>
+            )}
+          </div>
+        </section>
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
           <div className="card p-5 xl:col-span-2">
             <div className="mb-4"><h2 className="font-bold">Average score by borough</h2><p className="text-xs text-[#748078]">Existing final decarbonization score</p></div>
@@ -91,4 +151,20 @@ export default function Overview({ buildings }: { buildings: Building[] }) {
       </div>
     </>
   )
+}
+
+function countOverlapRecords(
+  propertyIds: Set<string>,
+  audit: OverlapAudit,
+): { confirmed: number; likely: number; uncertain: number; none: number | null } {
+  const counts = { confirmed: 0, likely: 0, uncertain: 0, none: audit.isComplete ? 0 : null }
+  for (const propertyId of propertyIds) {
+    const confidence = getHighestRecordConfidence(getRecordRelationships(audit, propertyId))
+    if (confidence === null) {
+      if (counts.none !== null) counts.none += 1
+    } else {
+      counts[confidence] += 1
+    }
+  }
+  return counts
 }

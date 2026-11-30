@@ -3,9 +3,16 @@ import { Link } from 'react-router-dom'
 import { Map as MapIcon, List, Search, RotateCcw } from 'lucide-react'
 import Header from '../components/layout/Header'
 import type { Building } from '../types/building'
+import type { OverlapContextProps } from '../types/overlap'
 import { formatScore, getBuildingAddress } from '../utils/calculations'
+import OverlapStatusBadge from '../components/OverlapStatusBadge'
 
-export default function BuildingExplorer({ buildings }: { buildings: Building[] }) {
+export default function BuildingExplorer({
+  buildings,
+  overlapAudit,
+  overlapAuditLoading,
+  overlapAuditError,
+}: { buildings: Building[] } & OverlapContextProps) {
   const [layout, setLayout] = useState<'map'|'list'>('map')
   const [search, setSearch] = useState('')
   const [borough, setBorough] = useState('')
@@ -50,6 +57,10 @@ export default function BuildingExplorer({ buildings }: { buildings: Building[] 
           </div>
         </aside>
         <section>
+          <p className="mb-3 text-xs leading-5 text-[#748078]">
+            Overlap labels summarize audit findings by property ID; “No identified overlap” means no relationship was found in the loaded audit, not that overlap is impossible.
+            {overlapAuditError && ` Audit unavailable: ${overlapAuditError}`}
+          </p>
           <div className="mb-3 flex items-center justify-between"><div className="text-sm font-semibold">{filtered.length.toLocaleString()} buildings</div><div className="flex rounded-lg border border-[#dfe6e1] bg-white p-1"><button onClick={()=>setLayout('map')} className={`rounded-md p-1.5 ${layout==='map'?'bg-[#edf5f1] text-[#176b4d]':''}`} aria-label="Map layout"><MapIcon size={17}/></button><button onClick={()=>setLayout('list')} className={`rounded-md p-1.5 ${layout==='list'?'bg-[#edf5f1] text-[#176b4d]':''}`} aria-label="List layout"><List size={17}/></button></div></div>
           {layout === 'map' ? (
             <div className="card overflow-hidden">
@@ -60,7 +71,7 @@ export default function BuildingExplorer({ buildings }: { buildings: Building[] 
             </div>
           ) : (
             <div className="card max-h-[580px] divide-y divide-[#eef2ef] overflow-auto">
-              {pageBuildings.map(b=><Link key={b.id} to={`/buildings/${encodeURIComponent(b.id)}`} className="flex items-center px-4 py-3 hover:bg-[#f8faf8]"><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{getBuildingAddress(b)}</div><div className="mt-1 text-xs text-[#748078]">{b.borough || 'Borough unavailable'} · BIN {b.bin || 'Unavailable'}</div></div><span className={`ml-3 rounded-full px-2 py-1 text-xs font-bold priority-${b.priority?.toLowerCase()}`}>{formatScore(b.score)}</span></Link>)}
+              {pageBuildings.map(b=><Link key={b.id} to={`/buildings/${encodeURIComponent(b.id)}`} className="flex items-center gap-3 px-4 py-3 hover:bg-[#f8faf8]"><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{getBuildingAddress(b)}</div><div className="mt-1 text-xs text-[#748078]">{b.borough || 'Borough unavailable'} · BIN {b.bin || 'Unavailable'}</div></div><OverlapStatusBadge propertyId={b.propertyId} audit={overlapAudit} loading={overlapAuditLoading}/><span className={`rounded-full px-2 py-1 text-xs font-bold priority-${b.priority?.toLowerCase()}`}>{formatScore(b.score)}</span></Link>)}
             </div>
           )}
           {layout === 'list' && <div className="mt-3 flex items-center justify-between text-xs"><span>Showing {filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filtered.length)} of {filtered.length.toLocaleString()} buildings</span><div className="flex items-center gap-2"><button disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)} className="rounded-md border border-[#dfe6e1] bg-white px-3 py-1.5 disabled:opacity-40">Previous</button><span>Page {currentPage} of {pages}</span><button disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)} className="rounded-md border border-[#dfe6e1] bg-white px-3 py-1.5 disabled:opacity-40">Next</button></div></div>}

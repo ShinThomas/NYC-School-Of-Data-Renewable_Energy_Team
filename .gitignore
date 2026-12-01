@@ -231,3 +231,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Large NYC geographic source datasets
+data/geographic/BUILDING_P_*.csv
+data/geographic/Primary_Land_Use_Tax_Lot_Output_*.csv
